@@ -62,6 +62,15 @@
       padding: 100px;
       font-size: 13px;
     }
+
+    #close_read{
+      position: absolute;
+      padding: 5px 25px;
+      top: 70%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      cursor: pointer;
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
     .loading-text { color: #fff; font-size: 18px; letter-spacing: 1px; font-weight: 500; }
     .loading-sub  { color: #aaa; font-size: 12px; margin-top: 4px; }
@@ -98,6 +107,8 @@
 <li>More visemes to support all languages</li>
 <li>Connect with our AI</li>
 </ul>
+
+<button id="close_read">Start</button>
 
 
 </div>
@@ -509,6 +520,20 @@ function speak(text) {
   u.rate  = 0.92;
   u.pitch = 1.0;
 
+  const setVoiceAndSpeak = () => {
+  const voices = speechSynthesis.getVoices();
+  const femaleVoice = voices.find(v =>
+    /female|woman|girl|zira|susan|samantha|victoria|karen|moira|fiona|tessa/i.test(v.name)
+  ) || voices.find(v => v.lang.startsWith('en'));
+  if (femaleVoice) u.voice = femaleVoice;
+  speechSynthesis.speak(u);
+};
+
+if (speechSynthesis.getVoices().length === 0) {
+  speechSynthesis.addEventListener('voiceschanged', setVoiceAndSpeak, { once: true });
+} else {
+  setVoiceAndSpeak();
+}
   let lastWordIdx = -1;
 
   // ── 'boundary' event: fires at word boundaries with charIndex ────────
@@ -560,7 +585,6 @@ function speak(text) {
     }
   }, 600);
 
-  speechSynthesis.speak(u);
 }
 
 // ── UI ─────────────────────────────────────────────────────────────────
@@ -588,6 +612,11 @@ setTimeout(() => {
     }, 500);
   }
 }, 12000);
+
+
+  document.getElementById('close_read').addEventListener('click',()=>{
+    document.getElementById('documentation').style.display='none';
+  })
 </script>
 </body>
 </html>
