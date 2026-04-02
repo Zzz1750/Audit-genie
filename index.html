@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Talking Avatar</title>
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <style>
+    body { margin: 0; background: #050505; font-family: sans-serif; }
+    #ui {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      z-index: 999; display: flex; flex-direction: column; align-items: center;
+      gap: 10px; width: 90%; max-width: 580px;
+    }
+    #input-row { display: flex; gap: 8px; width: 100%; }
+    #speech-input {
+      flex: 1; padding: 10px 14px; border-radius: 8px; border: 1px solid #333;
+      background: #1a1a1a; color: #fff; font-size: 15px; outline: none;
+    }
+    #speech-input:focus { border-color: #4f46e5; }
+    #speak-btn {
+      padding: 10px 22px; background: #4f46e5; color: #fff; border: none;
+      border-radius: 8px; cursor: pointer; font-size: 15px; font-weight: 600;
+    }
+    #speak-btn:hover    { background: #4338ca; }
+    #speak-btn:disabled { background: #2a2a2a; color: #555; cursor: default; }
+    #debug-bar {
+      background: rgba(0,0,0,0.8); color: #0f0; padding: 6px 14px;
+      border-radius: 8px; font-size: 12px; font-family: monospace; text-align: center;
+    }
+    #sliders {
+      display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center;
+      background: rgba(0,0,0,0.7); padding: 10px 16px; border-radius: 10px;
+      font-size: 12px; color: #aaa;
+    }
+    .sl { display: flex; align-items: center; gap: 6px; }
+    .sl input { width: 90px; accent-color: #4f46e5; }
+    .sl span  { min-width: 28px; color: #fff; font-family: monospace; }
+
+    #loading-screen {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: #050505; z-index: 10000;
+      display: flex; justify-content: center; align-items: center;
+      flex-direction: column; gap: 20px;
+      transition: opacity 0.5s ease-out;
+    }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 4px solid rgba(79,70,229,0.3);
+      border-top: 4px solid #4f46e5;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+       #documentation{
+      position: absolute;
+      background-color: white;
+      color: black;
+      height: 100%;
+      width: 50%;
+      z-index: 1000;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 100px;
+      font-size: 13px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { color: #fff; font-size: 18px; letter-spacing: 1px; font-weight: 500; }
+    .loading-sub  { color: #aaa; font-size: 12px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+
+<div id="loading-screen">
+  <div class="spinner"></div>
+  <div class="loading-text">Loading 3D Avatar...</div>
+  <div class="loading-sub">please wait</div>
+</div>
+<div id="documentation">
+<h1>DFB ( Document for Boss )</h1>
+<p>hi this is version 0.02  <br><br>  <b>Simple Dummy model taken from sketchfab.com, all the mouth animations are hand animated for testing, hence result wont be realistic for now</b></p>
+<ul><p>Achivements:</p>
+  <li>Imported Model with 15 lip visemes</li>
+  <li>Used the basic Web Speech API for TTS</li>
+  <li>Lip sync logic: br<ul><br><li>A rule-based G2P (grapheme-to-phoneme) converter that turns text into ARPAbet phoneme codes like ae, t, sh</li><li>A phoneme→viseme lookup table that maps those codes to shape key names like AA, CH, pp</li><li>A blend loop running on requestAnimationFrame that lerps the morph target values smoothly toward their targets, so mouth movements ease in/out instead of snapping</li>
+</ul></li>
+
+<br><br>
+<p>Next Version Plan:</p>
+<li>Before going for high end models, use better mouth sync TTS (google TTS / Azure / ElevenLabs )</li>
+<li>Use live lips movements rather than hand animated mouth</li>
+<li>Use a better model, with head, eye, chin movements</li>
+<li>Better Camera Angle and lighting</li>
+</ul>
+
+<br><br>
+<p>Planned final output:</p>
+<li>realstic Character from meta human</li>
+<li>face and body interactions taken live from video movement capture</li>
+<li>More visemes to support all languages</li>
+<li>Connect with our AI</li>
+</ul>
+
+
+</div>
+<a-scene background="color: #050505" renderer="antialias: true" vr-mode-ui="enabled: false">
+  <a-assets timeout="10000">
+    <a-asset-item id="avatar" src="avatar.glb"></a-asset-item>
+  </a-assets>
+  <a-camera position="0 1.6 2" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera>
+  <a-sky color="#050505"></a-sky>
+  <a-entity light="type: ambient; intensity: 1.2"></a-entity>
+  <a-entity light="type: directional; intensity: 2.5" position="1 3 3"></a-entity>
+  <a-entity light="type: directional; intensity: 1.2" position="-2 1 1"></a-entity>
+  <a-entity light="type: point; intensity: 1.5; distance: 6" position="0 2.2 1.2"></a-entity>
+  <a-entity light="type: point; intensity: 1.0; distance: 4" position="0 1.5 2"></a-entity>
+  <a-entity id="avatarModel" gltf-model="#avatar" position="0 1.5 0" scale="3 3 3" viseme-controller></a-entity>
+</a-scene>
+
+<div id="ui">
+  <div id="debug-bar">waiting for model...</div>
+
+  <div id="sliders">
+    <div class="sl">
+      <label>Mouth weight</label>
+      <input type="range" id="sl-weight" min="0.1" max="1.0" step="0.05" value="0.45"
+             oninput="CFG.morphWeight=+this.value; document.getElementById('v-weight').textContent=this.value">
+      <span id="v-weight">0.45</span>
+    </div>
+    <div class="sl">
+      <label>Jaw weight</label>
+      <input type="range" id="sl-jaw" min="0" max="0.6" step="0.05" value="0.2"
+             oninput="CFG.jawWeight=+this.value; document.getElementById('v-jaw').textContent=this.value">
+      <span id="v-jaw">0.20</span>
+    </div>
+    <div class="sl">
+      <label>Blend speed</label>
+      <input type="range" id="sl-blend" min="0.05" max="1.0" step="0.05" value="0.35"
+             oninput="CFG.blendSpeed=+this.value; document.getElementById('v-blend').textContent=this.value">
+      <span id="v-blend">0.35</span>
+    </div>
+    <div class="sl">
+      <label>Hold ms</label>
+      <input type="range" id="sl-hold" min="0" max="200" step="10" value="60"
+             oninput="CFG.holdMs=+this.value; document.getElementById('v-hold').textContent=this.value">
+      <span id="v-hold">60</span>
+    </div>
+  </div>
+
+  <div id="input-row">
+    <input id="speech-input" type="text" value="" placeholder="type something here" />
+    <button id="speak-btn" disabled onclick="triggerSpeak()">Speak</button>
+  </div>
+</div>
+
+<script>
+// ── Live config ────────────────────────────────────────────────────────
+const CFG = {
+  morphWeight: 0.45,
+  jawWeight:   0.20,
+  blendSpeed:  0.35,
+  holdMs:      60,     // ms to hold each viseme before blending out
+};
+
+// ── Phoneme → viseme mapping (CMU ARPAbet → shape keys) ───────────────
+// This is the industry-standard mapping used by Oculus / Meta for avatar lip sync.
+// Shape key names match the standard Oculus/Ready Player Me / ARKit naming.
+const PHONEME_TO_VISEME = {
+  // Silence
+  'sil': 'sil', 'SP': 'sil',
+  // Bilabial (pp group — lips together)
+  'p': 'pp', 'b': 'pp', 'm': 'pp',
+  // Labiodental (ff group — teeth on lip)
+  'f': 'ff', 'v': 'ff',
+  // Dental (TH group)
+  'th': 'TH', 'dh': 'TH',
+  // Alveolar (dd group — tongue tip up)
+  't': 'dd', 'd': 'dd', 'l': 'dd', 'n': 'nn',
+  // Velar (kk group — back of mouth)
+  'k': 'kk', 'g': 'kk', 'ng': 'kk',
+  // Fricative / sibilant (ss group)
+  's': 'ss', 'z': 'ss',
+  // Postalveolar (CH group)
+  'sh': 'CH', 'zh': 'CH', 'ch': 'CH', 'jh': 'CH', 'y': 'CH',
+  // Rhotic (rr group)
+  'r': 'rr', 'er': 'rr',
+  // Vowels
+  'aa': 'AA', 'ae': 'AA', 'ah': 'AA',   // open/low
+  'ao': 'OH', 'aw': 'OH',               // open-mid back / open-back rounded
+  'ay': 'AA',                           // diphthong starts open
+  'eh': 'EE', 'ey': 'EE',              // mid-front
+  'ih': 'IH', 'iy': 'EE',              // high front
+  'ow': 'OH', 'oy': 'OH',              // back rounded
+  'uh': 'OH', 'uw': 'OU',              // high back
+  'w': 'OU', 'ow2': 'OU',
+};
+
+// Open vowels that add jaw movement
+const OPEN_VOWELS = new Set(['AA', 'OH']);
+
+// ── Better text→phoneme using a pronunciation dictionary approach ──────
+// We use a rule-based English G2P (grapheme-to-phoneme) that's far more
+// accurate than the old char-by-char approach.
+// Source: simplified English phoneme rules + common exception table.
+
+const EXCEPTIONS = {
+  'the':  ['dh','ah'], 'a':    ['ah'],     'an':   ['ae','n'],
+  'and':  ['ae','n','d'], 'of': ['ah','v'], 'to':  ['t','uw'],
+  'is':   ['ih','z'], 'in':    ['ih','n'],  'it':  ['ih','t'],
+  'for':  ['f','er'],  'on':   ['ao','n'],  'are': ['er'],
+  'this': ['dh','ih','s'], 'that': ['dh','ae','t'],
+  'was':  ['w','ah','z'],  'he':  ['hh','iy'], 'she':['sh','iy'],
+  'they': ['dh','ey'],     'we':  ['w','iy'],  'you':['y','uw'],
+  'i':    ['ay'],           'me':  ['m','iy'],  'my': ['m','ay'],
+  'with': ['w','ih','th'], 'have':['hh','ae','v'], 'from':['f','r','ah','m'],
+  'your': ['y','er'],      'our': ['aw','er'],   'out':['aw','t'],
+  'what': ['w','ah','t'],  'know':['n','oh'],   'said':['s','eh','d'],
+  'one':  ['w','ah','n'],  'two': ['t','uw'],   'three':['th','r','iy'],
+  'four': ['f','er'],      'five':['f','ay','v'], 'six':['s','ih','k','s'],
+  'come': ['k','ah','m'],  'some':['s','ah','m'], 'time':['t','ay','m'],
+  'very': ['v','eh','r','iy'], 'just':['jh','ah','s','t'],
+  'been': ['b','ih','n'],  'also':['ao','l','s','oh'],
+  'new':  ['n','uw'],      'good':['g','uh','d'], 'great':['g','r','ey','t'],
+};
+
+// Rule-based grapheme-to-phoneme for English
+function g2p(word) {
+  const lw = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (!lw) return ['sil'];
+  if (EXCEPTIONS[lw]) return EXCEPTIONS[lw];
+
+  const phonemes = [];
+  let i = 0;
+  const t = lw;
+  while (i < t.length) {
+    const c4 = t.slice(i, i+4), c3 = t.slice(i, i+3),
+          c2 = t.slice(i, i+2), c1 = t[i];
+    // Multi-char rules first
+    if (c3==='tch')               { phonemes.push('ch'); i+=3; continue; }
+    if (c3==='dge')               { phonemes.push('jh'); i+=3; continue; }
+    if (c3==='igh')               { phonemes.push('ay'); i+=3; continue; }
+    if (c3==='ght')               { phonemes.push('t');  i+=3; continue; }
+    if (c3==='eau')               { phonemes.push('oh'); i+=3; continue; }
+    if (c2==='ph')                { phonemes.push('f');  i+=2; continue; }
+    if (c2==='th')                { phonemes.push('th'); i+=2; continue; }
+    if (c2==='sh')                { phonemes.push('sh'); i+=2; continue; }
+    if (c2==='ch')                { phonemes.push('ch'); i+=2; continue; }
+    if (c2==='wh')                { phonemes.push('w');  i+=2; continue; }
+    if (c2==='ng')                { phonemes.push('ng'); i+=2; continue; }
+    if (c2==='ck')                { phonemes.push('k');  i+=2; continue; }
+    if (c2==='qu')                { phonemes.push('k','w'); i+=2; continue; }
+    if (c2==='oo')                { phonemes.push('uw'); i+=2; continue; }
+    if (c2==='ou')                { phonemes.push('aw'); i+=2; continue; }
+    if (c2==='ow' && (i===t.length-2 || 'nl'.includes(t[i+2])))
+                                  { phonemes.push('oh'); i+=2; continue; }
+    if (c2==='ow')                { phonemes.push('aw'); i+=2; continue; }
+    if (c2==='oi'||c2==='oy')    { phonemes.push('oy'); i+=2; continue; }
+    if (c2==='au'||c2==='aw')    { phonemes.push('ao'); i+=2; continue; }
+    if (c2==='ai'||c2==='ay')    { phonemes.push('ey'); i+=2; continue; }
+    if (c2==='ea')                { phonemes.push('iy'); i+=2; continue; }
+    if (c2==='ee')                { phonemes.push('iy'); i+=2; continue; }
+    if (c2==='ei'||c2==='ey')    { phonemes.push('ey'); i+=2; continue; }
+    if (c2==='ie')                { phonemes.push('iy'); i+=2; continue; }
+    if (c2==='oa')                { phonemes.push('oh'); i+=2; continue; }
+    if (c2==='oe')                { phonemes.push('oh'); i+=2; continue; }
+    if (c2==='ue'||c2==='ui')    { phonemes.push('uw'); i+=2; continue; }
+    if (c2==='er'||c2==='ir'||c2==='ur') { phonemes.push('er'); i+=2; continue; }
+    if (c2==='or')                { phonemes.push('er'); i+=2; continue; }
+
+    // Single char vowels — naive but reasonable
+    switch(c1) {
+      case 'a':
+        // a + consonant + e = long A
+        if (i+2 < t.length && !'aeiou'.includes(t[i+1]) && t[i+2]==='e')
+          phonemes.push('ey');
+        else phonemes.push('ae');
+        break;
+      case 'e':
+        if (i === t.length-1) { /* silent e */ }
+        else if (i+2<t.length && !'aeiou'.includes(t[i+1]) && t[i+2]==='e')
+          phonemes.push('iy');
+        else phonemes.push('eh');
+        break;
+      case 'i':
+        if (i+2<t.length && !'aeiou'.includes(t[i+1]) && t[i+2]==='e')
+          phonemes.push('ay');
+        else phonemes.push('ih');
+        break;
+      case 'o':
+        if (i+2<t.length && !'aeiou'.includes(t[i+1]) && t[i+2]==='e')
+          phonemes.push('oh');
+        else phonemes.push('ah');
+        break;
+      case 'u':
+        if (i+2<t.length && !'aeiou'.includes(t[i+1]) && t[i+2]==='e')
+          phonemes.push('uw');
+        else phonemes.push('ah');
+        break;
+      // Consonants
+      case 'b': phonemes.push('b');  break;
+      case 'c': phonemes.push(('ei'.includes(t[i+1]||'')) ? 's' : 'k'); break;
+      case 'd': phonemes.push('d');  break;
+      case 'f': phonemes.push('f');  break;
+      case 'g': phonemes.push(('ei'.includes(t[i+1]||'')) ? 'jh' : 'g'); break;
+      case 'h': phonemes.push('hh'); break;
+      case 'j': phonemes.push('jh'); break;
+      case 'k': phonemes.push('k');  break;
+      case 'l': phonemes.push('l');  break;
+      case 'm': phonemes.push('m');  break;
+      case 'n': phonemes.push('n');  break;
+      case 'p': phonemes.push('p');  break;
+      case 'r': phonemes.push('r');  break;
+      case 's': phonemes.push(('aeiou'.includes(t[i-1]||'') && 'aeiou'.includes(t[i+1]||'')) ? 'z' : 's'); break;
+      case 't': phonemes.push('t');  break;
+      case 'v': phonemes.push('v');  break;
+      case 'w': phonemes.push('w');  break;
+      case 'x': phonemes.push('k','s'); break;
+      case 'y': phonemes.push(('aeiou'.includes(t[i+1]||'')) ? 'y' : 'ih'); break;
+      case 'z': phonemes.push('z');  break;
+      default:  phonemes.push('sil');
+    }
+    i++;
+  }
+  return phonemes.length ? phonemes : ['sil'];
+}
+
+// Convert phonemes to viseme keys, collapsing runs
+function phonemesToVisemeKeys(phonemes) {
+  const raw = phonemes.map(p => PHONEME_TO_VISEME[p] || 'sil');
+  const out = [raw[0]];
+  for (let i = 1; i < raw.length; i++) {
+    if (raw[i] !== raw[i-1]) out.push(raw[i]);
+  }
+  return out;
+}
+
+// Build a word→viseme-keys lookup from text (tokenise + g2p)
+function textToWordVisemes(text) {
+  return text.trim().split(/\s+/).map(word => ({
+    word,
+    keys: phonemesToVisemeKeys(g2p(word))
+  }));
+}
+
+// ── A-Frame component ──────────────────────────────────────────────────
+AFRAME.registerComponent('viseme-controller', {
+  init() {
+    this.ready   = false;
+    this.dict    = null;
+    this.infl    = null;
+    this.targets = {};
+
+    this.el.addEventListener('model-loaded', () => {
+      const root = this.el.getObject3D('mesh');
+      if (!root) { console.error('No mesh'); return; }
+
+      let best = null, bestCount = 0;
+      root.traverse(node => {
+        if (!node.isMesh || !node.morphTargetDictionary) return;
+        const n = Object.keys(node.morphTargetDictionary).length;
+        if (n > bestCount) { bestCount = n; best = node; }
+      });
+
+      if (!best) {
+        document.getElementById('debug-bar').textContent = 'ERROR: no morph targets found';
+        return;
+      }
+
+      this.dict = best.morphTargetDictionary;
+      this.infl = best.morphTargetInfluences;
+      this.ready = true;
+
+      best.morphTargetsRelative = false;
+      if (best.material) { best.material.morphTargets = true; best.material.needsUpdate = true; }
+
+      for (const k of Object.keys(this.dict)) this.targets[k] = 0;
+
+      console.log('Shape keys:', Object.keys(this.dict));
+      document.getElementById('debug-bar').textContent =
+        Object.keys(this.dict).length + ' shape keys ready';
+      document.getElementById('speak-btn').disabled = false;
+
+      this._startBlendLoop();
+
+      const ls = document.getElementById('loading-screen');
+      if (ls) {
+        ls.style.opacity = '0';
+        setTimeout(() => ls.parentNode && ls.parentNode.removeChild(ls), 500);
+      }
+    });
+  },
+
+  _startBlendLoop() {
+    const loop = () => {
+      if (!this.ready) { requestAnimationFrame(loop); return; }
+      const speed = CFG.blendSpeed;
+      for (const [name, target] of Object.entries(this.targets)) {
+        const idx = this.dict[name];
+        if (idx === undefined) continue;
+        const cur = this.infl[idx];
+        this.infl[idx] = Math.abs(target - cur) < 0.001 ? target : cur + (target - cur) * speed;
+      }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  },
+
+  setViseme(visemeKey) {
+    for (const k of Object.keys(this.dict)) this.targets[k] = 0;
+
+    const map = buildTargets(visemeKey);
+    for (const [k, w] of Object.entries(map)) {
+      if (this.dict[k] !== undefined) this.targets[k] = w;
+    }
+  },
+
+  rest() {
+    for (const k of Object.keys(this.targets)) this.targets[k] = 0;
+    if (this.dict['sil'] !== undefined) this.targets['sil'] = CFG.morphWeight * 0.1;
+  }
+});
+
+function buildTargets(visemeKey) {
+  const SHAPES = {
+    'AA':  { AA: 1.0 }, 'EE': { EE: 1.0 }, 'IH': { IH: 1.0 },
+    'OH':  { OH: 1.0 }, 'OU': { OU: 1.0 }, 'pp': { pp: 1.0 },
+    'ff':  { ff: 1.0 }, 'dd': { dd: 1.0 }, 'nn': { nn: 1.0 },
+    'kk':  { kk: 1.0 }, 'ss': { ss: 1.0 }, 'rr': { rr: 1.0 },
+    'CH':  { CH: 1.0 }, 'TH': { TH: 1.0 }, 'sil':{ sil: 0.1 },
+  };
+  const template = SHAPES[visemeKey] || SHAPES['sil'];
+  const out = {};
+  for (const [k, w] of Object.entries(template)) out[k] = w * CFG.morphWeight;
+  if (OPEN_VOWELS.has(visemeKey)) out['JawOpen'] = CFG.jawWeight;
+  return out;
+}
+
+// ── Real-time lip sync using Web Speech boundary events ────────────────
+// Strategy:
+//   1. Pre-compute word→viseme-key list before speaking.
+//   2. The 'boundary' event fires with charIndex at each word boundary.
+//      We match charIndex to our word list to drive the right viseme group.
+//   3. Within each word we step through its viseme keys using holdMs timing.
+//   4. This is *event-driven*, not interval-based — no drift.
+
+let wordVisemes = [];   // [{word, keys}]
+let wordCharOffsets = []; // char index where each word starts
+let ctrl = null;
+let wordTimer = null;
+
+function getCtrl() {
+  return document.querySelector('#avatarModel').components['viseme-controller'];
+}
+
+function scheduleWordVisemes(keys) {
+  if (wordTimer) { clearTimeout(wordTimer); wordTimer = null; }
+  if (!keys || !keys.length) return;
+
+  let delay = 0;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const d = delay;
+    wordTimer = setTimeout(() => {
+      const c = getCtrl();
+      if (c && c.ready) {
+        c.setViseme(key);
+        document.getElementById('debug-bar').textContent = 'viseme: ' + key;
+      }
+    }, d);
+    delay += CFG.holdMs;
+  }
+
+  // Rest after last viseme
+  wordTimer = setTimeout(() => {
+    const c = getCtrl();
+    if (c && c.ready) c.rest();
+  }, delay + CFG.holdMs);
+}
+
+function buildCharOffsets(words) {
+  const offsets = [];
+  let pos = 0;
+  for (const {word} of words) {
+    offsets.push(pos);
+    pos += word.length + 1; // +1 for space
+  }
+  return offsets;
+}
+
+function findWordIndex(charIndex) {
+  // Binary search for the word whose start offset ≤ charIndex
+  let lo = 0, hi = wordCharOffsets.length - 1, best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (wordCharOffsets[mid] <= charIndex) { best = mid; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return best;
+}
+
+function speak(text) {
+  if (!text) return;
+
+  speechSynthesis.cancel();
+
+  wordVisemes = textToWordVisemes(text);
+  wordCharOffsets = buildCharOffsets(wordVisemes);
+  console.log('Word visemes:', wordVisemes);
+
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate  = 0.92;
+  u.pitch = 1.0;
+
+  let lastWordIdx = -1;
+
+  // ── 'boundary' event: fires at word boundaries with charIndex ────────
+  u.addEventListener('boundary', (e) => {
+    if (e.name !== 'word') return;
+    const wIdx = findWordIndex(e.charIndex);
+    if (wIdx === lastWordIdx) return;
+    lastWordIdx = wIdx;
+
+    const entry = wordVisemes[wIdx];
+    if (!entry) return;
+
+    document.getElementById('debug-bar').textContent =
+      '"' + entry.word + '" → [' + entry.keys.join(' ') + ']';
+
+    scheduleWordVisemes(entry.keys);
+  });
+
+  u.addEventListener('end', () => {
+    if (wordTimer) { clearTimeout(wordTimer); wordTimer = null; }
+    const c = getCtrl();
+    if (c) c.rest();
+    document.getElementById('debug-bar').textContent = 'done';
+    document.getElementById('speak-btn').disabled = false;
+  });
+
+  u.addEventListener('error', () => {
+    document.getElementById('speak-btn').disabled = false;
+    document.getElementById('debug-bar').textContent = 'speech error';
+  });
+
+  // Fallback: some browsers (Safari/Firefox) fire no boundary events.
+  // Detect by checking if first boundary arrives within 600ms.
+  let boundaryReceived = false;
+  u.addEventListener('boundary', () => { boundaryReceived = true; }, { once: true });
+
+  setTimeout(() => {
+    if (!boundaryReceived) {
+      console.warn('No boundary events — falling back to duration-based animation');
+      // Estimate total duration from word count + rate
+      const totalWords = wordVisemes.length;
+      const msPerWord = (60000 / (180 * u.rate)) | 0; // ~180 WPM base
+      let delay = 0;
+      for (const {keys} of wordVisemes) {
+        const d = delay;
+        setTimeout(() => scheduleWordVisemes(keys), d);
+        delay += msPerWord;
+      }
+    }
+  }, 600);
+
+  speechSynthesis.speak(u);
+}
+
+// ── UI ─────────────────────────────────────────────────────────────────
+function triggerSpeak() {
+  const text = document.getElementById('speech-input').value.trim();
+  if (!text) return;
+  document.getElementById('speak-btn').disabled = true;
+  speak(text);
+}
+
+document.getElementById('speech-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !document.getElementById('speak-btn').disabled) triggerSpeak();
+});
+
+// Auto-remove loading screen on timeout
+setTimeout(() => {
+  const ls = document.getElementById('loading-screen');
+  if (ls && ls.parentNode) {
+    ls.style.opacity = '0';
+    setTimeout(() => {
+      if (ls.parentNode) ls.parentNode.removeChild(ls);
+      const db = document.getElementById('debug-bar');
+      if (db && db.textContent === 'waiting for model...')
+        db.textContent = 'model load timeout – check avatar.glb';
+    }, 500);
+  }
+}, 12000);
+</script>
+</body>
+</html>
